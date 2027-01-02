@@ -34,3 +34,5 @@ Browsertests vom Repository-Stamm mit python3 tests/hierarchy.py ausführen.
 Dafür werden Python Playwright, Chromium und der Git-Commit 1bec76e
 (Beta-2-Service-Worker) benötigt. Die Tests verwenden ausschließlich
 synthetische Daten in einem temporären Browserprofil auf einer lokalen Origin.
+
+Produkt und Entwicklung siehe PRODUCT.md und AGENTS.md. Geräteabgleich siehe docs/sync.md.
