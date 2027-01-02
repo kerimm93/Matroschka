@@ -138,11 +138,20 @@
 .tree-meta{font-size:10px;color:var(--muted);margin-top:8px}
 .tree-card #body.board-editor{height:clamp(180px,40vh,500px);min-height:150px;resize:none}
 @media(max-width:850px){.tree-scroll{height:calc(100dvh - 265px);min-height:360px}.tree-controls button{min-height:40px}.tree-column{width:min(310px,78vw)}.tree-card #titleInput{font-size:16px}.tree-active .tree-markdown{max-height:43vh}}
+#syncDialog{width:min(700px,96vw);max-width:96vw;max-height:90dvh;overflow:auto;overflow-wrap:anywhere}
+#syncDialog label{display:block;margin:12px 0}
+#syncDialog input,#syncDialog textarea{width:100%;padding:10px;font-size:16px}
+#syncDialog textarea{min-height:180px}
+#syncDialog button{margin:4px 4px 4px 0;white-space:normal}
+#syncDialog pre,.diff{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.6 monospace;max-height:38vh;overflow:auto}
+.diff .del{background:#ffe5df;color:#812b21}
+.diff .ins{background:#dcf4df;color:#175333}
+#syncDialog h3{margin:12px 0}
 </style><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"></head>
 <body>
-<header><button class="brand" data-nav="home" aria-label="Startseite"><svg class="logo" viewBox="0 0 35 46" aria-hidden="true"><path d="M17.5 2C7 2 4 14 9 21C-1 35 3 44 17.5 44S36 35 26 21C31 14 28 2 17.5 2Z" fill="#6c8a6e"/><path d="M17.5 17C12 17 10 23 13 28C6 37 10 41 17.5 41S29 37 22 28C25 23 23 17 17.5 17Z" fill="#d9e3ca"/><circle cx="17.5" cy="10" r="4" fill="#d9e3ca"/><circle cx="17.5" cy="23" r="2.4" fill="#6c8a6e"/></svg>Matroschka</button><nav class="nav" aria-label="Navigation"><button data-nav="home">Start</button><button data-nav="docs">Dokumente</button><button data-nav="cards">Karten</button><button data-nav="chunks">Chunks</button><button data-nav="tasks">Aufgaben</button><button data-nav="review">Wiedervorlage</button><button data-nav="settings">Einstellungen</button></nav><span class="save" id="saveStatus">Lade …</span></header>
+<header><button class="brand" data-nav="home" aria-label="Startseite"><svg class="logo" viewBox="0 0 35 46" aria-hidden="true"><path d="M17.5 2C7 2 4 14 9 21C-1 35 3 44 17.5 44S36 35 26 21C31 14 28 2 17.5 2Z" fill="#6c8a6e"/><path d="M17.5 17C12 17 10 23 13 28C6 37 10 41 17.5 41S29 37 22 28C25 23 23 17 17.5 17Z" fill="#d9e3ca"/><circle cx="17.5" cy="10" r="4" fill="#d9e3ca"/><circle cx="17.5" cy="23" r="2.4" fill="#6c8a6e"/></svg>Matroschka</button><nav class="nav" aria-label="Navigation"><button data-nav="home">Start</button><button data-nav="docs">Dokumente</button><button data-nav="cards">Karten</button><button data-nav="chunks">Chunks</button><button data-nav="tasks">Aufgaben</button><button data-nav="review">Wiedervorlage</button><button data-nav="settings">Einstellungen</button><button data-sync aria-label="Synchronisieren" title="Synchronisieren">⇅ Sync</button></nav><span class="save" id="saveStatus">Lade …</span></header>
 <div id="storageWarning" class="storage-warning" hidden></div><main id="app"><p>Lade deine Schreibwerkstatt …</p></main>
-<div class="toast" id="toast" role="status" aria-live="polite"></div><dialog id="modal"></dialog><input type="file" id="importer" hidden accept=".json,.md,.markdown,.txt" multiple>
+<div class="toast" id="toast" role="status" aria-live="polite"></div><dialog id="syncDialog"><h2>Geräteabgleich</h2><p id="syncNote" role="status"></p><div id="syncBody"></div><button id="syncClose">Abbrechen / Schließen</button></dialog><dialog id="modal"></dialog><input type="file" id="importer" hidden accept=".json,.md,.markdown,.txt" multiple>
 <script>
 'use strict';
 const $=s=>document.querySelector(s), app=$('#app'), modal=$('#modal');
@@ -172,7 +181,7 @@ function toast(s,error=false){const t=$('#toast');t.textContent=s;t.className='t
 function setStorageError(s){$('#saveStatus').textContent='Nicht gespeichert';$('#saveStatus').className='save bad';$('#storageWarning').hidden=false;$('#storageWarning').textContent=s}
 function openDB(){return new Promise((resolve,reject)=>{let r=indexedDB.open('matroschka-writer-v1',1);r.onupgradeneeded=()=>r.result.createObjectStore('workspace');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error('Datenbank blockiert'))})}
 function readDB(){return new Promise((resolve,reject)=>{let r=db.transaction('workspace').objectStore('workspace').get('state');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
-function save(){let seq=++saveSeq;$('#saveStatus').textContent='Speichert …';if(!db){setStorageError('Lokale Speicherung nicht verfügbar. Exportiere deine Daten als JSON, bevor du die Seite verlässt.');return Promise.resolve(false)}let snapshot=structuredClone(state);persistChain=persistChain.catch(()=>{}).then(()=>new Promise((resolve,reject)=>{let tx=db.transaction('workspace','readwrite');tx.objectStore('workspace').put(snapshot,'state');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error)})).then(()=>{if(seq===saveSeq){$('#saveStatus').textContent='Lokal gespeichert';$('#saveStatus').className='save';$('#storageWarning').hidden=true}return true}).catch(e=>{setStorageError('Speichern fehlgeschlagen. Bitte sichere deine Daten als JSON.');console.error(e);return false});return persistChain}
+function save(){let seq=++saveSeq;$('#saveStatus').textContent='Speichert …';if(!db){setStorageError('Lokale Speicherung nicht verfügbar. Exportiere deine Daten als JSON, bevor du die Seite verlässt.');return Promise.resolve(false)}let snapshot=structuredClone(state);persistChain=persistChain.catch(()=>{}).then(()=>storeLocal({state:snapshot})).then(()=>{if(seq===saveSeq){$('#saveStatus').textContent='Lokal gespeichert';$('#saveStatus').className='save';$('#storageWarning').hidden=true}return true}).catch(e=>{setStorageError('Speichern fehlgeschlagen. Bitte sichere deine Daten als JSON.');console.error(e);return false});return persistChain}
 function newDoc(opts={}){let t=now();let d={id:uid(),title:opts.title||formatDate(t),text:opts.text||'',created:t,updated:t,parentMark:opts.parentMark||null,parentDocId:opts.parentDocId||null,branch:opts.branch||'',quote:opts.quote||''};if(opts.review)d.review={...opts.review};if(opts.focusAt)d.focusAt=opts.focusAt;if(opts.reviewExcluded)d.reviewExcluded=true;if(opts.autoTitle)d.autoTitle=true;appendDocument(d,opts.relative,opts.before);if(opts.replaceReviewKey)replaceSessionKey(opts.replaceReviewKey,'d:'+d.id);state.lastDoc=d.id;save();if(opts.board)selectBoardCard(d.id,true);else openDoc(d.id);return d}
 function expand(id){let m=mark(id),d=m&&doc(m.docId);if(!d)return;let n=children(id).length,first=n===0,code=branchCode(n);while(children(id).some(x=>x.branch===code))code=branchCode(++n);let opts={title:cleanTitle(m.quote)+' · '+code,parentMark:id,parentDocId:d.id,branch:code,quote:m.quote};if(first){let r=reviewData(m);opts.review={...r,closed:false,due:r.closed?0:r.due};opts.focusAt=m.focusAt||0;opts.replaceReviewKey='m:'+m.id;m.focusAt=0;m.reviewTransferred=true;}newDoc(opts);toast('Neuer Gedankenweg '+code)}
 function openDoc(id,target=null){hideWiki();hideSelectionPopup();popupSuppressed=null;if(!doc(id))return;rememberWorkOrigin();let restore=view==='cards'&&editorReturn?.id===id&&!target?editorReturn:null;if(view==='cards')rememberBoardReturn();view='editor';currentId=id;state.lastDoc=id;focusedMark=target;selection={start:0,end:0};previewMode=false;mobileOpen=!!target;focusMode=false;impulseIndex=-1;render();if(restore){if(restore.mark&&mark(restore.mark)?.docId===id&&!mark(restore.mark).orphan){requestAnimationFrame(()=>{if(view==='editor'&&currentId===id)gotoMark(restore.mark)});return}focusedMark=restore.mark;selection={start:restore.start,end:restore.end};let t=$('#body');if(t){t.setSelectionRange(Math.min(t.value.length,restore.start),Math.min(t.value.length,restore.end));requestAnimationFrame(()=>{if(view==='editor'&&currentId===id){t.focus({preventScroll:true});t.scrollTop=restore.top;rememberSelection();syncMirror()}})}}else if(target)requestAnimationFrame(()=>gotoMark(target));else requestAnimationFrame(()=>$('#body')?.focus());}
@@ -221,7 +230,7 @@ function markdown(s,d=doc(currentId)){let ls=s.split('\n'),out=[],list=[];const 
 function renderImpulse(){let bar=$('#impulseBar');if(!bar)return;bar.hidden=impulseIndex<0;if(impulseIndex>=0){let im=impulses[impulseIndex];bar.innerHTML='<div><small>'+esc(im[0])+'</small><p>'+esc(im[1])+'</p></div><button data-insert-impulse>Einfügen</button><button data-impulse>Weiter</button><button data-close-impulse>×</button>'}}
 function renderClock(){let rem=timerEnd?Math.max(0,Math.ceil((timerEnd-Date.now())/1000)):timerRemaining;if(timerEnd&&rem<=0){timerEnd=0;timerRemaining=0;toast('Schreibzeit beendet. Du kannst jetzt lesen oder weiterschreiben.');try{if(navigator.vibrate)navigator.vibrate(150)}catch{}}if($('#clock')){$('#clock').textContent=String(Math.floor(rem/60)).padStart(2,'0')+':'+String(rem%60).padStart(2,'0');$('#timerToggle').textContent=timerEnd?'Pause':rem===0?'Neustart':'Start'}}
 function timerAction(a){if(a==='reset'){timerEnd=0;timerRemaining=state.settings.timer*60;timerDoc=null}else if(timerEnd){timerRemaining=Math.max(0,Math.ceil((timerEnd-Date.now())/1000));timerEnd=0}else{if(!timerRemaining)timerRemaining=state.settings.timer*60;timerEnd=Date.now()+timerRemaining*1000;timerDoc=currentId}renderClock()}
-function renderSettings(){app.innerHTML='<div class="settings"><div class="page-head"><div><h1>Einstellungen</h1><p class="sub">Deine Texte bleiben in diesem Browser.</p></div></div><div class="card" style="display:block"><h2>Daten & Export</h2><div class="settings-item"><div><h3>Vollständiges JSON-Backup</h3><p class="muted">Texte, Markierungen, Chunks, Verzweigungen und Statistik.</p></div><button data-export="json">Exportieren</button></div><div class="settings-item"><div><h3>Alle Freewritings</h3><p class="muted">Ein Markdown-Dokument mit Quellzitaten und Herkunft.</p></div><button data-export="all">Exportieren</button></div><div class="settings-item"><div><h3>Thought Chunks</h3><p class="muted">Nur die gesammelten Extrakte inklusive Herkunft.</p></div><div class="card-actions"><button data-export="chunks">Markdown</button><button data-export="chunks-json">JSON</button></div></div><div class="settings-item"><div><h3>Import</h3><p class="muted">Markdown/Text oder Gingko-JSON hinzufügen; vollständiges Matroschka-Backup wiederherstellen.</p></div><button data-import>Importieren</button></div><div class="settings-item"><div><h3>Lokale Daten löschen</h3><p class="muted">Erstelle zuvor ein JSON-Backup.</p></div><button data-clear class="danger">Löschen</button></div></div><div class="section-head"><h2>Schreiben</h2></div><div class="card" style="display:block"><p><span class="kbd">Strg + Shift + 1</span> Thought Starter</p><p style="margin-top:9px"><span class="kbd">Strg + Shift + 2</span> Thought Chunk</p><p style="margin-top:9px"><span class="kbd">Strg + Shift + 3</span> Action Item · <span class="kbd">Strg + Shift + 4</span> Wiedervorlage bewerten</p><p style="margin-top:9px"><span class="kbd">Tab</span> Einrücken · <span class="kbd">Shift + Tab</span> Ausrücken</p><p style="margin-top:9px"><span class="kbd">Enter</span> Liste fortsetzen, bei leerem Punkt ausrücken</p><p class="muted" style="margin-top:14px"><span class="kbd">[[</span> Dokument suchen · Enter auswählen · Klick im Editor öffnet Link-Menü · Strg+Klick öffnet direkt.</p><p class="muted" style="margin-top:14px">Matroschka Writer v0.5.0-beta.3 · Lokale Single-File-App · Kein Konto, keine KI, kein Netzwerk. Browserprofile und Geräte teilen ihre Daten nicht automatisch.</p></div></div>'}
+function renderSettings(){app.innerHTML='<div class="settings"><div class="page-head"><div><h1>Einstellungen</h1><p class="sub">Deine Texte werden lokal gespeichert.</p></div></div><div class="card" style="display:block"><h2>Daten & Export</h2><button data-sync>Geräte synchronisieren</button><div class="settings-item"><div><h3>Vollständiges JSON-Backup</h3><p class="muted">Texte, Markierungen, Chunks, Verzweigungen und Statistik.</p></div><button data-export="json">Exportieren</button></div><div class="settings-item"><div><h3>Alle Freewritings</h3><p class="muted">Ein Markdown-Dokument mit Quellzitaten und Herkunft.</p></div><button data-export="all">Exportieren</button></div><div class="settings-item"><div><h3>Thought Chunks</h3><p class="muted">Nur die gesammelten Extrakte inklusive Herkunft.</p></div><div class="card-actions"><button data-export="chunks">Markdown</button><button data-export="chunks-json">JSON</button></div></div><div class="settings-item"><div><h3>Import</h3><p class="muted">Markdown/Text oder Gingko-JSON hinzufügen; vollständiges Matroschka-Backup wiederherstellen.</p></div><button data-import>Importieren</button></div><div class="settings-item"><div><h3>Lokale Daten löschen</h3><p class="muted">Erstelle zuvor ein JSON-Backup.</p></div><button data-clear class="danger">Löschen</button></div></div><div class="section-head"><h2>Schreiben</h2></div><div class="card" style="display:block"><p><span class="kbd">Strg + Shift + 1</span> Thought Starter</p><p style="margin-top:9px"><span class="kbd">Strg + Shift + 2</span> Thought Chunk</p><p style="margin-top:9px"><span class="kbd">Strg + Shift + 3</span> Action Item · <span class="kbd">Strg + Shift + 4</span> Wiedervorlage bewerten</p><p style="margin-top:9px"><span class="kbd">Tab</span> Einrücken · <span class="kbd">Shift + Tab</span> Ausrücken</p><p style="margin-top:9px"><span class="kbd">Enter</span> Liste fortsetzen, bei leerem Punkt ausrücken</p><p class="muted" style="margin-top:14px"><span class="kbd">[[</span> Dokument suchen · Enter auswählen · Klick im Editor öffnet Link-Menü · Strg+Klick öffnet direkt.</p><p class="muted" style="margin-top:14px">Matroschka Writer v0.5.0-beta.4 · Lokale Single-File-App · Kein Konto, keine KI. Browserprofile und Geräte teilen ihre Daten nicht automatisch.</p></div></div>'}
 function render(){app.className='';document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.nav===view));({home:renderHome,docs:renderDocs,chunks:renderChunks,tasks:renderTasks,review:renderReview,cards:renderBoard,editor:renderEditor,settings:renderSettings}[view]||renderHome)()}
 function quoteMD(s){return s.split('\n').map(l=>'> '+l).join('\n')}
 function mdDoc(d){let source=doc(mark(d.parentMark)?.docId),parent=doc(d.parentDocId);return '# '+(d.title||'Freewriting').replace(/\n/g,' ')+'\n\n'+(d.quote?quoteMD(d.quote)+'\n\n':'')+(source?'Quelle: '+source.title+' (ID: '+source.id+')\n\n':d.quote?'Quelle nicht mehr verfügbar\n\n':'')+(parent&&parent!==source?'Übergeordnet: '+parent.title+' (ID: '+parent.id+')\n\n':'')+d.text+'\n'}
@@ -543,7 +552,7 @@ function refreshBoardEditor(d){let w=$('#wordCount');if(w)w.textContent=fmt(word
 window.addEventListener('resize',()=>{if(view==='cards')layoutBoard(false)});
 document.addEventListener('dblclick',e=>{if(view==='cards'&&!e.target.closest('button,input,textarea')&&e.target.closest('[data-tree-node]')?.dataset.treeNode===boardSelected&&!boardEditing)setBoardEditing(true)});
 document.addEventListener('keydown',e=>{
- if(!['editor','cards'].includes(view)||modal.open||e.isComposing||e.defaultPrevented)return;
+ if(syncDialog.open||!['editor','cards'].includes(view)||modal.open||e.isComposing||e.defaultPrevented)return;
  const ctrl=e.ctrlKey||e.metaKey,typing=e.target.matches('input,textarea,[contenteditable="true"]');
  const take=fn=>{e.preventDefault();e.stopPropagation();fn()};
  if(ctrl&&e.shiftKey&&!e.altKey&&e.key==='Enter'){take(closeWorkspace);return}
@@ -559,8 +568,421 @@ document.addEventListener('keydown',e=>{
  if(e.altKey&&!ctrl&&!e.shiftKey&&['ArrowLeft','ArrowRight'].includes(e.key)){take(()=>changeDepth(e.key==='ArrowRight'));return}
  if(e.altKey&&!ctrl&&!e.shiftKey&&['ArrowUp','ArrowDown'].includes(e.key)){take(()=>moveBoardCard(e.key==='ArrowUp'?-1:1))}
 },true);
-(async()=>{try{db=await openDB();let saved=await readDB();if(saved!==undefined){
- state=validateBackup(saved);
+// Sync protocol 1. Only content crosses the device boundary.
+function equal(a,b){
+ if(a===b)return true;
+ if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
+ const keys=Object.keys(a);
+ return keys.length===Object.keys(b).length&&keys.every(k=>Object.hasOwn(b,k)&&equal(a[k],b[k]));
+}
+const content=(s,deleted=[])=>({docs:s.docs,marks:s.marks,deleted});
+const byId=xs=>new Map(xs.map(x=>[x.id,x]));
+const unique=(...xs)=>[...new Set(xs.flat())];
+function checkedContent(data){
+ if(!data||!Array.isArray(data.deleted)||data.deleted.some(k=>typeof k!=='string'||! /^(docs|marks):[\w-]{1,120}$/.test(k)))throw Error('Ungültige Löschliste');
+ const clean=validateBackup({...blank(),docs:structuredClone(data.docs),marks:structuredClone(data.marks)});
+ const dead=new Set(data.deleted);
+ for(const kind of ['docs','marks'])for(const x of clean[kind]){
+   if(dead.has(kind+':'+x.id))throw Error('Widersprüchliche Löschung');
+ }
+ return content(clean,[...dead].sort());
+}
+
+// LCS over Markdown lines. Bound memory and prefer a visible conflict on huge edits.
+function hunks(base,side){
+ let a=0,b=base.length,c=side.length;
+ while(a<b&&a<c&&base[a]===side[a])a++;
+ while(b>a&&c>a&&base[b-1]===side[c-1]){b--;c--}
+ if(a===b&&a===c)return [];
+ if(a===b||a===c||(b-a)*(c-a)>1000000)return [{start:a,end:b,lines:side.slice(a,c)}];
+ const width=c-a+1,dp=new Uint32Array((b-a+1)*width);
+ const pos=(i,j)=>(i-a)*width+j-a;
+ for(let i=b-1;i>=a;i--)for(let j=c-1;j>=a;j--)
+   dp[pos(i,j)]=base[i]===side[j]?1+dp[pos(i+1,j+1)]:Math.max(dp[pos(i+1,j)],dp[pos(i,j+1)]);
+ let out=[],i=a,j=a;
+ while(i<b||j<c){
+   if(i<b&&j<c&&base[i]===side[j]){i++;j++;continue}
+   const start=i,k=j;
+   while(i<b||j<c){
+     if(i<b&&j<c&&base[i]===side[j])break;
+     if(j===c||i<b&&dp[pos(i+1,j)]>=dp[pos(i,j+1)])i++;else j++;
+   }
+   out.push({start,end:i,lines:side.slice(k,j)});
+ }
+ return out;
+}
+function mergeText(base,left,right,ask){
+ const lines=base.split('\n'),edits=[left,right].flatMap((s,side)=>hunks(lines,s.split('\n')).map(h=>({...h,side})))
+   .sort((a,b)=>a.start-b.start||a.end-b.end);
+ let result=[],cursor=0;
+ for(let i=0;i<edits.length;){
+   const first=edits[i++],start=first.start,group=[first];
+   let end=first.end;
+   while(i<edits.length&&(edits[i].start<end||start===end&&edits[i].start===start&&edits[i].end===end)){
+     end=Math.max(end,edits[i].end);group.push(edits[i++]);
+   }
+   function applied(side){
+     let from=start,out=[];
+     for(const h of group)if(h.side===side){
+       out=out.concat(lines.slice(from,h.start),h.lines);from=h.end;
+     }
+     return out.concat(lines.slice(from,end));
+   }
+   const l=applied(0),r=applied(1),b=lines.slice(start,end);
+   const change=equal(l,r)||equal(r,b)?l:equal(l,b)?r:ask(b,l,r,{start,end,lines});
+   result=result.concat(lines.slice(cursor,start),change);cursor=end;
+ }
+ return result.concat(lines.slice(cursor)).join('\n');
+}
+function reconcile(base,local,remote,answers=new Map()){
+ const conflicts=[],dead=new Set(unique(base.deleted,local.deleted,remote.deleted));
+ const result={docs:[],marks:[]};
+ const sources=[base,local,remote].map(x=>byId(x.docs));
+ function ask(key,b,l,r,block){
+   conflicts.push({key,b,l,r,block});
+   return answers.has(key)?answers.get(key):l;
+ }
+ function pick(key,b,l,r){
+   return equal(l,r)||equal(b,r)?l:equal(b,l)?r:ask(key,b,l,r);
+ }
+ // When the same sibling group was reordered twice, resolve the permutation
+ // as a unit. Independent per-card choices could otherwise duplicate ranks.
+ const orders=new Map();
+ const [bg,lg,rg]=[base,local,remote].map(x=>siblingGroups(x.docs,x.marks));
+ for(const [parent,group] of bg){
+   const ids=group.map(x=>x.id),set=new Set(ids);
+   const left=(lg.get(parent)||[]).map(x=>x.id),right=(rg.get(parent)||[]).map(x=>x.id);
+   if([left,right].some(xs=>xs.length!==ids.length||xs.some(id=>!set.has(id))))continue;
+   if(equal(left,right)||equal(left,ids)||equal(right,ids))continue;
+   const named=xs=>xs.map(id=>({id,title:sources[0].get(id).title}));
+   const order=ask('Geschwisterreihenfolge · '+(parent===null?'(Wurzeln)':parent),named(ids),named(left),named(right));
+   order.forEach((x,i)=>orders.set(x.id,i));
+ }
+ let mergedDocs;
+ for(const kind of ['docs','marks']){
+   if(kind==='marks')mergedDocs=byId(result.docs);
+   const maps=[base,local,remote].map(x=>byId(x[kind]));
+   for(const id of unique(...maps.map(m=>[...m.keys()])).sort()){
+     const [b,l,r]=maps.map(m=>m.get(id)),key=kind+':'+id;
+     const name=key+' · '+(l?.title||r?.title||l?.quote||r?.quote||'');
+     let item;
+     if(!l||!r){
+       item=!b&&dead.has(key)&&(l||r)?ask(name,undefined,l,r):pick(name,b,l,r);
+     }else{
+       item={id};
+       const fields=new Set([...Object.keys(b||{}),...Object.keys(l),...Object.keys(r)]);
+       // Mutually dependent fields are a single decision.
+       for(const keys of [['parentDocId','siblingOrder'],['starter','chunk','action','taskStatus']]){
+         if(!fields.has(keys[0]))continue;
+         const parts=[b,l,r].map(x=>x&&Object.fromEntries(keys.map(k=>[k,x[k]])));
+         if(keys[0]==='parentDocId'&&orders.has(id)){
+           item.parentDocId=b.parentDocId;item.siblingOrder=orders.get(id);
+         }else Object.assign(item,pick(name+' · '+keys[0],...parts));
+         keys.forEach(k=>fields.delete(k));
+       }
+       for(const field of fields){
+         if(['__proto__','constructor','prototype','start','end','orphan'].includes(field))continue;
+         const label=name+' · '+field,u=b?.[field],v=l[field],w=r[field];
+         if(field==='updated')item.updated=v>w?v:w;
+         else if(field==='links'){
+           const links=[u,v,w].map(xs=>new Map((xs||[]).map(x=>[x.label,x])));
+           item.links=unique(...links.map(m=>[...m.keys()])).map(k=>pick(label+' '+k,...links.map(m=>m.get(k)))).filter(Boolean);
+         }else if(['text','chunkText'].includes(field)&&typeof v==='string'&&typeof w==='string'&&v!==w&&u!==v&&u!==w){
+           item[field]=mergeText(u??'',v,w,(a,c,d,block)=>ask(label+' @'+block.start,a,c,d,block));
+         }else item[field]=pick(label,u,v,w);
+       }
+     }
+     if(!item){dead.add(key);continue}
+     dead.delete(key);
+     item=JSON.parse(JSON.stringify(item));
+     if(kind==='marks'){
+       const target=mergedDocs.get(item.docId)?.text;
+       const positions=[];
+       for(const [index,m] of [[1,l],[2,r]])if(m){
+         const text=sources[index].get(m.docId).text;
+         const fragment=text.slice(m.start,m.end);
+         let offset=-1;
+         if(!m.orphan&&fragment&&target!==undefined){
+           if(text===target)offset=m.start;
+           else if(text.indexOf(fragment)===text.lastIndexOf(fragment)&&target.indexOf(fragment)===target.lastIndexOf(fragment))
+             {
+               const candidate=target.indexOf(fragment);
+               // Do not jump to a different occurrence after a replacement.
+               const sameHead=text.slice(0,m.start)===target.slice(0,candidate);
+               const sameTail=text.slice(m.end)===target.slice(candidate+fragment.length);
+               if(sameHead||sameTail)offset=candidate;
+             }
+         }
+         positions.push([offset,offset+fragment.length]);
+       }
+       const [start,end]=positions[0];
+       item.orphan=start<0||!positions.every(p=>equal(p,positions[0]));
+       item.start=item.orphan?(l||r).start:start;
+       item.end=item.orphan?(l||r).end:end;
+     }
+     result[kind].push(item);
+   }
+ }
+ result.deleted=[...dead].sort();
+ return {result,conflicts};
+}
+const syncDialog=$('#syncDialog'),syncBody=$('#syncBody'),syncNote=$('#syncNote');
+let endpoint='',token='',phrase='',busy=false,cancelStep=null;
+const syncMessage=s=>syncNote.textContent=s;
+const syncError=s=>{throw Error(s)};
+function localRead(key){
+ return new Promise((resolve,reject)=>{
+   const q=db.transaction('workspace').objectStore('workspace').get(key);
+   q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);
+ });
+}
+// A stale tab must never replace a newer snapshot or a pending upload.
+let generation=0;
+function storeLocal(entries){
+ return new Promise((resolve,reject)=>{
+   const tx=db.transaction('workspace','readwrite'),store=tx.objectStore('workspace');
+   const q=store.get('generation');
+   q.onsuccess=()=>{
+     if((q.result||0)!==generation){tx.abort();return}
+     for(const [key,value] of Object.entries(entries))store.put(value,key);
+     store.put(generation+1,'generation');
+   };
+   tx.oncomplete=()=>{generation++;resolve(true)};
+   tx.onabort=()=>reject(Error('Speicherfehler oder anderer Tab aktiv. JSON sichern und neu laden.'));
+ });
+}
+async function convert(bytes,stream,limit){
+ const reader=(stream?new Blob([bytes]).stream().pipeThrough(stream):bytes).getReader();
+ const chunks=[];let total=0;
+ while(true){
+   const {done,value}=await reader.read();
+   if(done)break;
+   if((total+=value.length)>limit){await reader.cancel();syncError('Bestand zu groß für den Abgleich.')}
+   chunks.push(value);
+ }
+ return new Uint8Array(await new Blob(chunks).arrayBuffer());
+}
+const encode=s=>new TextEncoder().encode(s);
+async function cipher(header,revision){
+ const raw=await crypto.subtle.importKey('raw',encode(phrase),'PBKDF2',false,['deriveKey']);
+ const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:header.slice(3,19),iterations:600000,hash:'SHA-256'},raw,
+   {name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+ return [{name:'AES-GCM',iv:header.slice(19,31),additionalData:encode('MW1:'+revision)},key];
+}
+async function seal(data,rev){
+ const header=crypto.getRandomValues(new Uint8Array(31));header.set([77,87,1]);
+ const raw=encode(JSON.stringify(data));
+ if(raw.length>16000000)syncError('Mehr als 16 MB Nutzdaten.');
+ const compressed=await convert(raw,new CompressionStream('gzip'),1500000-47);
+ const bytes=await crypto.subtle.encrypt(...await cipher(header,rev),compressed);
+ return new Blob([header,bytes],{type:'application/octet-stream'});
+}
+async function unseal(bytes,rev){
+ if(bytes.length>1500000||bytes[0]!==77||bytes[1]!==87||bytes[2]!==1)syncError('Unbekanntes Serverformat.');
+ try{
+   const compressed=await crypto.subtle.decrypt(...await cipher(bytes,rev),bytes.slice(31));
+   const raw=await convert(compressed,new DecompressionStream('gzip'),16000000);
+   return checkedContent(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw)));
+ }catch{syncError('Passphrase falsch oder Serverdaten beschädigt. Keine Übernahme.')}
+}
+async function requestSync(headers,body){
+ let response;
+ try{
+   response=await fetch(endpoint+'/v1',{method:body?'PUT':'GET',body,
+     headers:{Authorization:'Bearer '+token,...headers},cache:'no-store',credentials:'omit',
+     referrerPolicy:'no-referrer',redirect:'error',signal:AbortSignal.timeout(30000)});
+ }catch{syncError('Verbindung fehlgeschlagen. Netz, Worker und erlaubte Origin prüfen. Erneut abgleichen.')}
+ if(response.status===401)syncError('API-Token abgelehnt.');
+ if(response.status===409)syncError('Server inzwischen geändert. Bitte erneut abgleichen.');
+ if(response.status!==(body?204:200))syncError('Worker-Fehler '+response.status);
+ return response;
+}
+function stage(draw){
+ return new Promise((resolve,reject)=>{
+   function finish(value){cancelStep=null;syncBody.onkeydown=null;resolve(value)}
+   cancelStep=()=>{cancelStep=null;syncBody.onkeydown=null;reject(Error('Abgebrochen. Lokaler und entfernter Stand bleiben erhalten.'))};
+   draw(finish);
+ });
+}
+function displayValue(value){
+ return value===undefined?'[gelöscht / nicht vorhanden]':typeof value==='string'?value:JSON.stringify(value,null,2);
+}
+function diffPanel(c){
+ const {block,b,l,r}=c;
+ const line=(n,sign,text,cls='')=>'<div class="'+cls+'">'+n+' '+sign+' '+esc(text)+'</div>';
+ function variant(label,value){
+   let body='';
+   if(block){
+     const {start,end,lines}=block;
+     if(start)body+=line(start,' ',lines[start-1]);
+     b.forEach((v,i)=>body+=line(start+i+1,'−',v,'del'));
+     value.forEach((v,i)=>body+=line(start+i+1,'+',v,'ins'));
+     if(end<lines.length)body+=line(end+1,' ',lines[end]);
+   }else body=line(1,'−',displayValue(b),'del')+line(1,'+',displayValue(value),'ins');
+   return '<h3>'+label+'</h3><div class="diff">'+body+'</div>';
+ }
+ return '<p>'+esc(c.key)+'</p><details><summary>Gemeinsame Basis</summary><pre>'+esc(block?b.join('\n'):displayValue(b))+'</pre></details>'+variant('Lokal',l)+variant('Entfernt',r);
+}
+function decisions(list,answers){
+ return stage(finish=>{
+   let i=0;
+   function show(){
+     const c=list[i],buttons={p:'Vorheriger',n:'Nächster',l:'Lokal',r:'Entfernt'};
+     if(c.block)Object.assign(buttons,{b:'Lokal + entfernt',v:'Entfernt + lokal',m:'Bearbeiten'});
+     syncBody.innerHTML='<h3>Konflikt '+(i+1)+' / '+list.length+(answers.has(c.key)?' · gewählt':'')+'</h3>'+diffPanel(c)+
+       Object.entries(buttons).map(([k,label])=>'<button data-choice="'+k+'">'+label+' ['+k.toUpperCase()+']</button>').join('')+
+       '<div id="manual"></div><button id="reviewMerge" class="primary" '+(answers.size<list.length?'disabled':'')+'>Ergebnis ansehen</button>';
+     $('#reviewMerge').onclick=()=>finish(true);
+     syncBody.querySelectorAll('[data-choice]').forEach(btn=>btn.onclick=()=>choose(btn.dataset.choice));
+     syncBody.onkeydown=e=>{
+       const k=e.key.toLowerCase();
+       if(e.target.tagName!=='TEXTAREA'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&Object.hasOwn(buttons,k)){e.preventDefault();choose(k)}
+     };
+     syncBody.tabIndex=-1;syncBody.focus();syncDialog.scrollTop=0;
+   }
+   function choose(k){
+     const c=list[i];
+     if(k==='m'){
+       $('#manual').innerHTML='<textarea aria-label="Konflikt bearbeiten"></textarea><button>Übernehmen</button>';
+       const t=$('#manual textarea');t.value=(answers.get(c.key)??c.l).join('\n');t.focus();
+       $('#manual button').onclick=()=>accept(t.value.split('\n'));return;
+     }
+     if(k==='p'||k==='n'){i=(i+(k==='n'?1:-1)+list.length)%list.length;show();return}
+     accept(k==='b'?c.l.concat(c.r):k==='v'?c.r.concat(c.l):c[k]);
+   }
+   function accept(value){
+     answers.set(list[i].key,value);
+     const next=list.findIndex(x=>!answers.has(x.key));if(next>=0)i=next;
+     show();
+   }
+   show();
+ });
+}
+async function combine(base,left,right){
+ const answers=new Map();
+ let {result,conflicts}=reconcile(base,left,right);
+ if(conflicts.length){
+   await decisions(conflicts,answers);
+   result=reconcile(base,left,right,answers).result;
+ }
+ try{return checkedContent(result)}
+ catch{
+   // Cross-record dependencies can make two individually valid choices inconsistent.
+   const key='Unvereinbare Verweise oder Zyklus. Vollständigen Bestand wählen oder abbrechen und Struktur korrigieren.';
+   const choice=new Map();
+   await decisions([{key,b:base,l:left,r:right}],choice);
+   result=choice.get(key);
+   const live=new Set(['docs','marks'].flatMap(k=>result[k].map(x=>k+':'+x.id)));
+   const deleted=unique(...[base,left,right].flatMap(x=>[x.deleted,...['docs','marks'].map(k=>x[k].map(y=>k+':'+y.id))])).filter(id=>!live.has(id));
+   return checkedContent({...result,deleted});
+ }
+}
+function preview(data,first,remote){
+ const lost=[];
+ for(const kind of ['docs','marks']){
+   const kept=byId(data[kind]);
+   for(const [label,source] of [['Lokal',state],['Entfernt',remote]]){
+     for(const x of source[kind])if(!kept.has(x.id))lost.push(label+' − '+(x.title||x.quote||x.id));
+   }
+ }
+ return stage(finish=>{
+   syncBody.innerHTML='<h3>'+(first?'Erstabgleich ohne gemeinsame Basis':'Zusammenführung')+'</h3><p>'+data.docs.length+' Dokumente · '+data.marks.length+' Markierungen · '+data.marks.filter(m=>m.orphan).length+' verwaist · '+data.deleted.length+' gespeicherte Löschungen</p>'+
+    (lost.length?'<h3>Entfällt beim Abgleich</h3><pre class="del">'+esc(lost.join('\n'))+'</pre>':'')+
+    '<p>Beide Bestände werden durch dieses Ergebnis ersetzt. Vorherigen lokalen Stand als JSON sichern.</p><details><summary>Vollständiges Ergebnis anzeigen</summary><pre></pre></details>'+
+    '<button id="backupNow">Lokales Backup</button><button class="primary" id="acceptSync">Bestätigen und synchronisieren</button>';
+   $('#syncBody details pre').textContent=JSON.stringify(data,null,2);
+   $('#backupNow').onclick=()=>exportData('json');
+   $('#acceptSync').onclick=()=>finish(true);
+ });
+}
+async function synchronize(test){
+ if(!db||!await save())syncError('Zuerst lokal sichern.');
+ const seq=saveSeq;
+ const key='sync:'+endpoint;
+ const meta=await localRead(key)||{},pending=meta.pending;
+ const response=await requestSync(pending?{'X-Pending':pending.rev}:{});
+ const rev=response.headers.get('X-Revision'),ack=response.headers.get('X-Committed');
+ if(!['0','1'].includes(ack)||!(rev==='empty'||/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(rev)))syncError('Keine kompatible Sync-API.');
+ const empty=content(blank());
+ const bytes=response.body?await convert(response.body,null,1500000):new Uint8Array();
+ if(rev==='empty'&&(bytes.length||meta.rev||ack==='1'))syncError('Serverstand fehlt. Wiederherstellung prüfen.');
+ const remote=rev==='empty'?empty:await unseal(bytes,rev);
+ if(test)return 'Verbindung erfolgreich'+(rev==='empty'?' · Server leer, Passphrase noch ungeprüft.':' · Entschlüsselung erfolgreich.');
+ let local=checkedContent(content(state)),base=meta.base||empty;
+ if(pending&&ack==='1'){
+   local=await combine(pending.before,local,pending.next);
+   base=pending.next;
+ }
+ const next=await combine(base,local,remote);
+ await preview(next,!meta.rev,remote);
+ syncBody.innerHTML='<p>Speichern …</p>';
+ const snapshot=validateBackup({...state,docs:structuredClone(next.docs),marks:structuredClone(next.marks)});
+ if(seq!==saveSeq)syncError('Lokale Änderung erkannt. Bitte erneut abgleichen.');
+ let revision=rev;
+ if(rev==='empty'||!equal(next,remote)){
+   revision=crypto.randomUUID();
+   const body=await seal(next,revision);
+   await storeLocal({recovery:state,[key]:{...meta,pending:{rev:revision,before:checkedContent(content(state)),next}}});
+   await requestSync({'X-Base':rev,'X-Revision':revision},body);
+ }
+ if(seq!==saveSeq)syncError('Lokale Änderung erkannt. Bitte erneut abgleichen.');
+ const time=new Date().toLocaleString('de-DE');
+ await storeLocal({state:snapshot,...(!meta.rev||!equal(local,next)?{recovery:state}:{}),[key]:{rev:revision,base:next,time}});
+ state=snapshot;currentId=null;go('home');
+ return 'Synchronisiert · '+time;
+}
+function syncForm(){
+ syncBody.innerHTML='<label>Worker-URL<input id="workerUrl" type="url" placeholder="https://…workers.dev"></label>'+
+ '<label>API-Token<input id="apiToken" type="password" autocomplete="off"></label>'+
+ '<label>Separate Passphrase (mindestens 16 Zeichen)<input id="passphrase" type="password" autocomplete="off"></label>'+
+ '<p class="muted">Nur eigene Worker verwenden. Token und Passphrase bleiben bis zum Neuladen im Arbeitsspeicher. Ohne Passphrase ist der Serverstand nicht lesbar.</p>'+
+ '<button id="testSync">Verbindung testen</button><button class="primary" id="startSync">Jetzt abgleichen</button>'+
+ '<button id="disableSync">Deaktivieren</button><button id="restoreSync">Vorherigen Stand exportieren</button>';
+ $('#workerUrl').value=endpoint;$('#apiToken').value=token;$('#passphrase').value=phrase;
+ $('#workerUrl').oninput=()=>{$('#apiToken').value='';$('#passphrase').value=''};
+ $('#testSync').onclick=()=>runSync(true);$('#startSync').onclick=()=>runSync(false);
+ $('#disableSync').onclick=async()=>{
+   endpoint=token=phrase='';syncForm();syncMessage('Deaktiviert. Lokale Daten bleiben erhalten.');
+   if(db)try{await storeLocal({endpoint:''})}catch(e){syncMessage(e.message)}
+ };
+ $('#restoreSync').onclick=async()=>{
+   const old=db&&await localRead('recovery');
+   if(old)download('Matroschka-Wiederherstellung.json',JSON.stringify(old),'application/json');
+   else syncMessage('Kein Wiederherstellungsstand vorhanden.');
+ };
+}
+async function runSync(test){
+ if(busy)return;
+ busy=true;
+ try{
+   let url;
+   try{url=new URL($('#workerUrl').value.trim())}catch{syncError('Worker-URL prüfen.')}
+   if(url.href!==url.origin+'/'||!(url.protocol==='https:'||url.protocol==='http:'&&url.hostname==='127.0.0.1'&&location.hostname==='127.0.0.1')||url.origin===location.origin)
+     syncError('Separate HTTPS-Origin ohne Pfad angeben.');
+   endpoint=url.origin;token=$('#apiToken').value.trim();phrase=$('#passphrase').value;
+   if(!token||phrase.length<16||phrase===token)syncError('Token und separate starke Passphrase angeben.');
+   syncBody.innerHTML='';syncMessage('Abgleich wird geprüft …');
+   if(!db)syncError('Lokaler Speicher nicht bereit.');
+   await persistChain;
+   await storeLocal({endpoint});
+   syncMessage(await synchronize(test));
+ }catch(e){syncMessage(e.message)}
+ finally{busy=false;cancelStep=null;syncForm()}
+}
+async function openSync(){
+ if(busy)return;
+ syncDialog.showModal();syncForm();
+ const meta=db&&endpoint&&await localRead('sync:'+endpoint);
+ syncMessage(meta?.pending?'Upload unbestätigt · erneut abgleichen.':meta?.time?'Zuletzt synchronisiert · '+meta.time:'Optional · bisher kein Abgleich.');
+}
+syncDialog.oncancel=e=>{if(busy){e.preventDefault();cancelStep?.()}};
+$('#syncClose').onclick=()=>{if(!busy)syncDialog.close();else cancelStep?.()};
+syncDialog.addEventListener('keydown',e=>e.stopPropagation());
+document.addEventListener('click',e=>{if(e.target.closest('[data-sync]'))openSync()});
+
+(async()=>{try{db=await openDB();generation=await localRead('generation')||0;endpoint=await localRead('endpoint')||'';let saved=await readDB();if(saved!==undefined){
+ state=validateBackup(structuredClone(saved));
+ if(saved.version<3)await storeLocal({recovery:saved});
  if(saved.version<3&&!await save())throw Error('Migration nicht gespeichert');
 }$('#saveStatus').textContent='Lokal gespeichert'}catch(e){console.error(e);db=null;setStorageError('Lokale Speicherung konnte nicht geöffnet werden. Bitte JSON-Backups verwenden.')}timerRemaining=state.settings.timer*60;render();timerInterval=setInterval(renderClock,250)})();
 </script><script>if("serviceWorker" in navigator && location.protocol!=="file:") navigator.serviceWorker.register("./sw.js").catch(console.error);</script></body></html>
