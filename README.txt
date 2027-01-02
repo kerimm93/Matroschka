@@ -1,5 +1,5 @@
-Matroschka Writer v0.5.0-beta.3
-Alle App-Dateien gemeinsam auf GitHub Pages/HTTPS bereitstellen; index.html öffnen. Service Worker aktualisiert Offline-Cache. Vor Update JSON-Backup exportieren. Alte Backups sind kompatibel, frühere Doppelmarkierungen werden als Chunks übernommen (Expand bleibt möglich). Keine Gerätesynchronisation. Strg+Shift+1/2/3 Markierungen, Strg+Shift+4 Bewertung.
+Matroschka Writer v0.5.0-beta.4
+Alle App-Dateien gemeinsam auf GitHub Pages/HTTPS bereitstellen; index.html öffnen. Service Worker aktualisiert Offline-Cache. Vor Update JSON-Backup exportieren. Alte Backups sind kompatibel, frühere Doppelmarkierungen werden als Chunks übernommen (Expand bleibt möglich). Optionaler manueller Geräteabgleich ab Beta 4. Strg+Shift+1/2/3 Markierungen, Strg+Shift+4 Bewertung.
 
 Wiedervorlage: Expand ersetzt Markierung durch Kinddokument; Auswahl-Popup zeigt Kategorie, Aufgabenstatus und Expand.
 
@@ -31,8 +31,19 @@ sind auch andere Brain Dumps oder eine neue Wurzel möglich.
 Der Quellknopf springt auch zu Passagen außerhalb des sichtbaren Baums.
 
 Browsertests vom Repository-Stamm mit python3 tests/hierarchy.py ausführen.
-Dafür werden Python Playwright, Chromium und der Git-Commit 1bec76e
-(Beta-2-Service-Worker) benötigt. Die Tests verwenden ausschließlich
+Dafür werden Python Playwright, Chromium und der Git-Commit ae2b4cd
+(Beta-3-Service-Worker) benötigt. Die Tests verwenden ausschließlich
 synthetische Daten in einem temporären Browserprofil auf einer lokalen Origin.
 
 Produkt und Entwicklung siehe PRODUCT.md und AGENTS.md. Geräteabgleich siehe docs/sync.md.
+
+Beta 4 · Optionaler verschlüsselter Geräteabgleich
+Ohne Konfiguration weiter lokal und offline nutzbar. Über ⇅ Sync den eigenen
+Worker verbinden. Vorher JSON sichern. Format 3 bleibt erhalten. Anleitung,
+Sicherheitsgrenzen und Zweitgerät siehe docs/sync.md. Private Worker-Dateien
+immer außerhalb des Pages-Verzeichnisses halten.
+
+Zusätzlich zu python3 tests/hierarchy.py unter Linux mit Node 24 und
+Wrangler 4 im PATH python3 tests/sync.py ausführen. Der Test erzeugt eine
+temporäre lokale D1-Datenbank mit zufälligem Testzugang und zwei getrennte
+Chromium-Profile. Keine Cloud-Ressourcen oder privaten Daten erforderlich.

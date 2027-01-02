@@ -25,11 +25,11 @@ def exercise(page, url, worker):
     page.goto(url)
     wait("db && navigator.serviceWorker.controller !== null")
     js("caches.open('matroschka-unrelated').then(()=>true)")
-    wait("caches.has('matroschka-v050-beta2')")
+    wait("caches.has('matroschka-v050-beta3')")
     shutil.copy('sw.js', worker)
     js("navigator.serviceWorker.getRegistration().then(r=>r.update()).then(()=>true)")
-    wait("caches.has('matroschka-v050-beta2').then(found=>!found)")
-    assert js("caches.has('matroschka-v050-beta3')") and js("caches.has('matroschka-unrelated')")
+    wait("caches.has('matroschka-v050-beta3').then(found=>!found)")
+    assert js("caches.has('matroschka-v050-beta4')") and js("caches.has('matroschka-unrelated')")
     print("PASS worker upgrade and cache isolation")
 
     legacy = js("""() => {
@@ -204,7 +204,7 @@ if __name__ == '__main__':
         for name in ['index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png']:
             shutil.copy(name, tmp)
         worker = Path(tmp, 'sw.js')
-        worker.write_bytes(subprocess.check_output(['git', 'show', '1bec76e0bde98ad9caa8cdb65e69524c4bb02c39:sw.js']))
+        worker.write_bytes(subprocess.check_output(['git', 'show', 'ae2b4cd855dd1b64a5d6a3bd642b7a4888672ba2:sw.js']))
         with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=tmp)) as server:
             threading.Thread(target=server.serve_forever, daemon=True).start()
             browser = pw.chromium.launch(executable_path=shutil.which('chromium'))
